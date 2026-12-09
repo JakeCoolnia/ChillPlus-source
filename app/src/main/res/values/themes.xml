@@ -1,0 +1,9 @@
+<resources>
+    <!-- Always dark. Compose draws everything; this only colours the window before the first frame. -->
+    <style name="Theme.ChillPlus" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <color name="window_background">#0F1418</color>
+    <color name="ic_launcher_background">#0A6EA8</color>
+</resources>

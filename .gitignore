@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+*.apk
+*.aab
+# signing secrets (the real ones live in %USERPROFILE%\.chillplus)
+*.jks
+*.keystore
+keystore.properties
+
+# personal notes (fridge address, PIN, test logs) — never published
+private/
+PLAN.md

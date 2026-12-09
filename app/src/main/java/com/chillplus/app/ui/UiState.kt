@@ -1,0 +1,128 @@
+package com.chillplus.app.ui
+
+import com.chillplus.app.ble.FoundDevice
+import com.chillplus.app.ble.SavedFridge
+import com.chillplus.app.link.LinkState
+import com.chillplus.app.link.LogEntry
+import com.chillplus.app.protocol.BatteryProtection
+import com.chillplus.app.protocol.FridgeCommand
+import com.chillplus.app.protocol.FridgeStatus
+import com.chillplus.app.protocol.TempUnit
+
+enum class Screen { CONNECT, SCAN, DASHBOARD, LOG }
+
+/** Knobs on the simulated fridge, shown on the log screen in demo mode. */
+data class DemoState(
+    val doorOpen: Boolean = false,
+    val onMains: Boolean = false,
+    val batteryVolts: Float = 12.8f,
+    val pinLocked: Boolean = false,
+)
+
+data class ScanState(
+    val scanning: Boolean = false,
+    val devices: List<FoundDevice> = emptyList(),
+    val showAll: Boolean = false,
+    val locationOff: Boolean = false,
+) {
+    val visible: List<FoundDevice> get() = if (showAll) devices else devices.filter { it.looksLikeFridge }
+
+    /**
+     * Whether [d] changes what the list shows: a new device, a name appearing, or a signal
+     * change of 4 dB or more. Devices advertise many times a second; the rest is noise.
+     */
+    fun isNews(d: FoundDevice): Boolean {
+        val old = devices.firstOrNull { it.address == d.address } ?: return true
+        return (old.name == null && d.name != null) ||
+            (old.serviceUuids.isEmpty() && d.serviceUuids.isNotEmpty()) ||
+            kotlin.math.abs(old.rssi - d.rssi) >= 4
+    }
+
+    /** Adds or refreshes a device; fridges first, then strongest signal. */
+    fun with(d: FoundDevice): ScanState {
+        val others = devices.filterNot { it.address == d.address }
+        // Advertising packets and scan responses alternate; keep the name/services from either.
+        val merged = devices.firstOrNull { it.address == d.address }?.let { old ->
+            d.copy(name = d.name ?: old.name, serviceUuids = d.serviceUuids.ifEmpty { old.serviceUuids })
+        } ?: d
+        return copy(devices = (others + merged).sortedWith(compareByDescending<FoundDevice> { it.looksLikeFridge }.thenByDescending { it.rssi }))
+    }
+}
+
+data class UiState(
+    val screen: Screen = Screen.CONNECT,
+    val savedFridge: SavedFridge? = null,
+    val scan: ScanState = ScanState(),
+    val deviceName: String = "",
+    val address: String? = null,
+    val link: LinkState = LinkState.DISCONNECTED,
+    /** Exactly what the fridge last reported. */
+    val status: FridgeStatus? = null,
+    val pending: List<FridgeCommand> = emptyList(),
+    /** Set-point the user is tapping toward but hasn't been sent yet. */
+    val draftSetTemp: Int? = null,
+    val unlocked: Boolean = false,
+    /** Real fridges start read-only until the user has checked the readings. */
+    val allowChanges: Boolean = false,
+    val demo: DemoState? = null,
+) {
+    /** Reported status with unconfirmed changes applied, so controls respond instantly. */
+    val shown: FridgeStatus? get() = status?.let { s -> pending.fold(s) { acc, c -> c.preview(acc) } }
+
+    val shownSetTemp: Int? get() = draftSetTemp ?: shown?.setTemp
+
+    val isSending: Boolean get() = pending.isNotEmpty() || draftSetTemp != null
+
+    val needsPin: Boolean get() = status?.hasPin == true && !unlocked
+
+    val isDemo: Boolean get() = demo != null
+
+    val readOnly: Boolean get() = !isDemo && !allowChanges
+}
+
+/**
+ * Fast-changing connection details, kept apart from [UiState] so a new log line (several a
+ * second) doesn't redraw the dashboard. Only the Log screen collects this.
+ */
+data class Diagnostics(
+    val log: List<LogEntry> = emptyList(),
+    val framesReceived: Int = 0,
+    val droppedFrames: Int = 0,
+    val frameIntervalMillis: Long? = null,
+    /** Signal strength while connected to a real fridge. */
+    val rssi: Int? = null,
+)
+
+/** Everything the dashboard can ask for. Defaults do nothing (handy for previews/tests). */
+interface DashboardActions {
+    fun changeSetTemp(delta: Int) {}
+    fun setPreset(value: Int) {}
+    fun setPower(on: Boolean) {}
+    fun setUnit(unit: TempUnit) {}
+    fun setBatteryProtection(level: BatteryProtection) {}
+    fun setBrightness(level: Int) {}
+    fun setBuzzer(on: Boolean) {}
+    fun openLog() {}
+    fun disconnect() {}
+    fun reconnect() {}
+}
+
+interface DemoActions {
+    fun demoSetDoor(open: Boolean) {}
+    fun demoSetMains(on: Boolean) {}
+    fun demoSetBattery(volts: Float) {}
+    fun demoSetPinLock(locked: Boolean) {}
+}
+
+object NoActions : DashboardActions, DemoActions
+
+/** One-tap set-points (the official app has a single ~3 °C preset). */
+data class Preset(val name: String, val celsius: Int, val fahrenheit: Int) {
+    fun value(unit: TempUnit) = if (unit == TempUnit.CELSIUS) celsius else fahrenheit
+}
+
+val PRESETS = listOf(
+    Preset("Freezer", -18, 0),
+    Preset("Fridge", 3, 37),
+    Preset("Cool", 8, 46),
+)
