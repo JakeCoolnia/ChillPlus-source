@@ -17,6 +17,7 @@ minSdk 26, compileSdk 37.2. Tests run on the JVM: JUnit, kotlinx-coroutines-test
 
 ```
 app/src/main/java/com/chillplus/app/
+  update/    UpdateChecker (GitHub releases API, download + SHA-256 check), UpdateInstaller (PackageInstaller)
   protocol/  FrameCodec, FrameAssembler (byte-stream parser), FridgeCommand, StatusFrame   ← pure Kotlin
   link/      FridgeLink (interface), FridgeSession (commands, confirm + resend), FakeFridge(+Link) demo
   ble/       FridgeScanner, BleFridgeLink (Nordic), FridgePrefs
@@ -37,6 +38,13 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.12"   # or any JDK 21
 ```
 
 Build output goes to `%LOCALAPPDATA%\ChillPlus\build` (keeps it out of synced folders).
+
+### In-app updates
+
+Release builds check `JakeCoolnia/ChillPlus` releases (asset must be named `ChillPlus.apk`) about once a day.
+To test the whole flow before a release goes public: publish it as a GitHub **pre-release**, then install a build made
+with `.\gradlew.bat assembleRelease -PupdaterTest` (version "0.0.1-test", one version code lower, also reads
+pre-releases) and tap Update. Debug builds never update themselves.
 
 ### Release signing
 

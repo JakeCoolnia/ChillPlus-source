@@ -93,6 +93,25 @@ data class Diagnostics(
     val rssi: Int? = null,
 )
 
+/** In-app updater state (release builds only). */
+sealed interface UpdateUi {
+    data object Idle : UpdateUi
+    data object Checking : UpdateUi
+    data object UpToDate : UpdateUi
+    data class Available(val version: String, val sizeBytes: Long) : UpdateUi
+    data class Downloading(val version: String, val progress: Float) : UpdateUi
+    /** Handed to Android; waiting for the user to confirm in Android's prompt. */
+    data class Installing(val version: String) : UpdateUi
+    data class Failed(val message: String) : UpdateUi
+}
+
+data class UpdateSettings(
+    /** False for debug builds ("Chill+ dev"), which can't be updated from releases. */
+    val supported: Boolean = false,
+    val currentVersion: String = "",
+    val autoCheck: Boolean = true,
+)
+
 /** Everything the dashboard can ask for. Defaults do nothing (handy for previews/tests). */
 interface DashboardActions {
     fun changeSetTemp(delta: Int) {}

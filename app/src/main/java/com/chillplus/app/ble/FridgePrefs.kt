@@ -34,11 +34,22 @@ class FridgePrefs(context: Context) {
 
     fun setAllowChanges(address: String, allowed: Boolean) = prefs.edit { putBoolean(allowKey(address), allowed) }
 
+    /** Check GitHub for a new version about once a day (on by default). */
+    var autoUpdateCheck: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_UPDATE, true)
+        set(value) = prefs.edit { putBoolean(KEY_AUTO_UPDATE, value) }
+
+    var lastUpdateCheckMillis: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) = prefs.edit { putLong(KEY_LAST_UPDATE_CHECK, value) }
+
     private fun pinKey(address: String) = "pin_$address"
     private fun allowKey(address: String) = "allow_changes_$address"
 
     private companion object {
         const val KEY_ADDRESS = "fridge_address"
         const val KEY_NAME = "fridge_name"
+        const val KEY_AUTO_UPDATE = "auto_update_check"
+        const val KEY_LAST_UPDATE_CHECK = "last_update_check"
     }
 }

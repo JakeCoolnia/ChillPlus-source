@@ -43,6 +43,7 @@ fun LogScreen(
     onBack: () -> Unit,
     onShare: () -> Unit = {},
     onAllowChanges: (Boolean) -> Unit = {},
+    updates: @Composable () -> Unit = {},
 ) {
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
     Scaffold(
@@ -65,6 +66,7 @@ fun LogScreen(
                 item { TestingCard(state, diag, onAllowChanges) }
             }
             item { StatusCard(state.status, diag.framesReceived) }
+            item { updates() }
             item {
                 Text(
                     "Traffic, newest first (← from fridge, → to fridge)",

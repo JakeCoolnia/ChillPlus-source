@@ -42,6 +42,9 @@ fun ConnectScreen(
     onForget: () -> Unit,
     onDemo: () -> Unit,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    /** e.g. "0.3.2"; with [onCheckUpdates] shows a "Check for updates" link. */
+    version: String? = null,
+    onCheckUpdates: (() -> Unit)? = null,
 ) {
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
         Column(
@@ -89,6 +92,11 @@ fun ConnectScreen(
                 }
             }
             Spacer(Modifier.weight(1.4f))
+            if (version != null && onCheckUpdates != null) {
+                TextButton(onClick = onCheckUpdates) {
+                    Text("Chill+ $version · Check for updates", style = MaterialTheme.typography.labelMedium)
+                }
+            }
             Text(
                 "Unofficial app. Not made by or affiliated with ENGEL.",
                 style = MaterialTheme.typography.labelSmall,

@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,7 +31,10 @@ import com.chillplus.app.ui.MainViewModel
 import com.chillplus.app.ui.PinDialog
 import com.chillplus.app.ui.ScanScreen
 import com.chillplus.app.ui.Screen
+import com.chillplus.app.ui.UpdateDialog
+import com.chillplus.app.ui.UpdatesCard
 import com.chillplus.app.ui.theme.ChillTheme
+import com.chillplus.app.update.UpdateInstaller
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +66,28 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
     // Reconnect to the saved fridge straight away on launch (only if nothing needs asking).
     LaunchedEffect(Unit) { vm.autoConnectOnLaunch(BlePermissions.granted(context)) }
 
+    // ---- in-app updates (release builds) ----
+    val update by vm.update.collectAsStateWithLifecycle()
+    val updateSettings by vm.updateSettings.collectAsStateWithLifecycle()
+    val updateDismissed by vm.updateDismissed.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.checkForUpdates(manual = false) }
+    // Android needs a one-time "install unknown apps" permission for Chill+ before it can update itself.
+    val allowInstalls = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (UpdateInstaller.canInstall(context)) vm.startUpdate()
+        else vm.showMessage("Allow Chill+ to install apps to update it, or download the update from the website")
+    }
+    val beginUpdate = {
+        if (UpdateInstaller.canInstall(context)) {
+            vm.startUpdate()
+        } else {
+            allowInstalls.launch(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()),
+            )
+        }
+    }
+    UpdateDialog(update, visible = !updateDismissed, onUpdate = beginUpdate, onLater = vm::dismissUpdate)
+    val checkNow = { vm.checkForUpdates(manual = true) }
+
     // Runs an action once Bluetooth permission is granted and Bluetooth is on,
     // asking for whichever is missing first.
     val gate = remember { BluetoothGate() }
@@ -86,6 +113,8 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
             onForget = vm::forgetFridge,
             onDemo = vm::startDemo,
             snackbarHostState = snackbar,
+            version = updateSettings.currentVersion.takeIf { updateSettings.supported },
+            onCheckUpdates = checkNow,
         )
         Screen.SCAN -> {
             BackHandler(onBack = vm::closeScan)
@@ -120,6 +149,7 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
                     context.startActivity(Intent.createChooser(send, "Share log"))
                 },
                 onAllowChanges = vm::setAllowChanges,
+                updates = { UpdatesCard(update, updateSettings, onCheck = checkNow, onAutoCheck = vm::setAutoUpdateCheck) },
             )
         }
     }

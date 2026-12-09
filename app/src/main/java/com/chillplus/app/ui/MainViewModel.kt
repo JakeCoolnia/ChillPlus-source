@@ -5,7 +5,13 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.chillplus.app.BuildConfig
 import com.chillplus.app.ble.BleFridgeLink
+import com.chillplus.app.update.AppRelease
+import com.chillplus.app.update.InstallResult
+import com.chillplus.app.update.UpdateChecker
+import com.chillplus.app.update.UpdateInstaller
+import com.chillplus.app.update.Versions
 import com.chillplus.app.ble.BlePermissions
 import com.chillplus.app.ble.FoundDevice
 import com.chillplus.app.ble.FridgePrefs
@@ -70,6 +76,115 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
 
     /** Mirror the log to logcat only in debug builds. */
     private val debuggable = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    // ---- in-app updates ---------------------------------------------------------------
+
+    private val currentVersion: String =
+        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "0"
+
+    private val updater = UpdateChecker(
+        repo = BuildConfig.UPDATE_REPO,
+        userAgent = "ChillPlus/$currentVersion",
+        includePrerelease = BuildConfig.UPDATE_INCLUDE_PRERELEASE,
+    )
+
+    private val _update = MutableStateFlow<UpdateUi>(UpdateUi.Idle)
+    val update: StateFlow<UpdateUi> = _update.asStateFlow()
+
+    private val _updateSettings = MutableStateFlow(
+        UpdateSettings(supported = BuildConfig.UPDATES_ENABLED, currentVersion = currentVersion, autoCheck = prefs.autoUpdateCheck),
+    )
+    val updateSettings: StateFlow<UpdateSettings> = _updateSettings.asStateFlow()
+
+    private var newestRelease: AppRelease? = null
+    private var updateJob: Job? = null
+
+    /** Set when the user taps "Later", so the prompt doesn't come back until next launch. */
+    private val _updateDismissed = MutableStateFlow(false)
+    val updateDismissed: StateFlow<Boolean> = _updateDismissed.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            UpdateInstaller.results.collect { r ->
+                when (r) {
+                    InstallResult.WaitingForUser -> Unit // Android's prompt is on screen
+                    InstallResult.Success -> Unit // Android restarts the app on the new version
+                    is InstallResult.Failed -> _update.value = UpdateUi.Failed(r.message)
+                }
+            }
+        }
+    }
+
+    /**
+     * Asks GitHub for a newer release. Automatic checks run at most every 20 hours and stay
+     * silent on failure; manual ones always run and report the outcome.
+     */
+    fun checkForUpdates(manual: Boolean) {
+        if (!BuildConfig.UPDATES_ENABLED) return
+        if (updateJob?.isActive == true) return
+        if (!manual) {
+            if (!prefs.autoUpdateCheck) return
+            if (System.currentTimeMillis() - prefs.lastUpdateCheckMillis < AUTO_CHECK_EVERY_MILLIS) return
+        }
+        updateJob = viewModelScope.launch {
+            if (manual) {
+                _updateDismissed.value = false
+                _update.value = UpdateUi.Checking
+            }
+            try {
+                val release = updater.fetchNewest()
+                prefs.lastUpdateCheckMillis = System.currentTimeMillis()
+                if (release != null && Versions.isNewer(release.version, currentVersion)) {
+                    newestRelease = release
+                    _update.value = UpdateUi.Available(release.version, release.apkSize)
+                } else if (manual) {
+                    _update.value = UpdateUi.UpToDate
+                    showMessage("You're on the latest version ($currentVersion)")
+                } else {
+                    _update.value = UpdateUi.Idle
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.i(UpdateInstaller.TAG, "update check failed: ${e.message}")
+                _update.value = if (manual) UpdateUi.Failed("Couldn't check for updates: ${e.message}") else UpdateUi.Idle
+            }
+        }
+    }
+
+    /** Downloads the new version, verifies it and hands it to Android to install. */
+    fun startUpdate() {
+        val release = newestRelease ?: return
+        if (updateJob?.isActive == true) return
+        _updateDismissed.value = false
+        updateJob = viewModelScope.launch {
+            try {
+                _update.value = UpdateUi.Downloading(release.version, 0f)
+                val dir = java.io.File(getApplication<Application>().cacheDir, "updates")
+                val apk = updater.download(release, dir) { p ->
+                    _update.value = UpdateUi.Downloading(release.version, p)
+                }
+                android.util.Log.i(UpdateInstaller.TAG, "downloaded and verified ${apk.name} (${apk.length()} bytes)")
+                _update.value = UpdateUi.Installing(release.version)
+                UpdateInstaller.install(getApplication(), apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.i(UpdateInstaller.TAG, "update failed: ${e.message}")
+                _update.value = UpdateUi.Failed(e.message ?: "Update failed")
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _updateDismissed.value = true
+        if (_update.value !is UpdateUi.Available) _update.value = UpdateUi.Idle
+    }
+
+    fun setAutoUpdateCheck(on: Boolean) {
+        prefs.autoUpdateCheck = on
+        _updateSettings.update { it.copy(autoCheck = on) }
+    }
 
     fun showMessage(text: String) {
         _messages.tryEmit(text)
@@ -400,6 +515,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
         const val TEMP_DEBOUNCE_MILLIS = 700L
         const val SCAN_MILLIS = 15_000L
         const val BACKGROUND_GRACE_MILLIS = 120_000L
+        const val AUTO_CHECK_EVERY_MILLIS = 20L * 60 * 60 * 1000
         const val DEMO_PIN = 1234
     }
 }

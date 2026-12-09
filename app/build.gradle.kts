@@ -13,6 +13,13 @@ val keystoreProps = File(System.getProperty("user.home"), ".chillplus/keystore.p
     .takeIf { it.isFile }
     ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
+// -PupdaterTest builds a deliberately "older" copy (one version code lower, name "…-test")
+// that also looks at GitHub pre-releases, to test the in-app updater end to end before
+// a release is made public. Never published.
+val updaterTest = providers.gradleProperty("updaterTest").isPresent
+val releaseVersionCode = 6
+val releaseVersionName = "0.3.2"
+
 android {
     namespace = "com.chillplus.app"
     // Current AndroidX releases need API 37.2 to compile against; minSdk is what limits devices.
@@ -24,8 +31,11 @@ android {
         applicationId = "com.chillplus.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = if (updaterTest) releaseVersionCode - 1 else releaseVersionCode
+        versionName = if (updaterTest) "0.0.1-test" else releaseVersionName
+
+        buildConfigField("String", "UPDATE_REPO", "\"JakeCoolnia/ChillPlus\"")
+        buildConfigField("boolean", "UPDATE_INCLUDE_PRERELEASE", updaterTest.toString())
     }
 
     signingConfigs {
@@ -46,11 +56,14 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Unsigned if the key isn't on this machine.
             signingConfig = signingConfigs.findByName("release")
+            buildConfigField("boolean", "UPDATES_ENABLED", "true")
         }
         debug {
             // Test builds install next to the real app ("Chill+ dev") instead of clashing with it.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-dev"
+            // A dev build is a different app, so release APKs can't update it.
+            buildConfigField("boolean", "UPDATES_ENABLED", "false")
         }
     }
 
@@ -61,6 +74,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
