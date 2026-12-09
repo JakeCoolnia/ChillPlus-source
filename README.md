@@ -3,7 +3,7 @@
 Source code for **Chill+**, a free, unofficial Android app for ENGEL Bluetooth fridge-freezers.
 
 **Downloads and the user guide are at [JakeCoolnia/ChillPlus](https://github.com/JakeCoolnia/ChillPlus)**
-([website](https://jakecoolnia.github.io/ChillPlus/)).
+([website on JC Labs](https://jclabs.pages.dev/chillplus/)).
 
 - [PROTOCOL.md](PROTOCOL.md): how the fridge's Bluetooth protocol works, and what was confirmed on a real ENGEL MT45J.
 - Licence: [GPL-3.0](LICENSE).
