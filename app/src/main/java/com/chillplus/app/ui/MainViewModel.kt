@@ -12,6 +12,7 @@ import com.chillplus.app.update.InstallResult
 import com.chillplus.app.update.UpdateChecker
 import com.chillplus.app.update.UpdateInstaller
 import com.chillplus.app.update.Versions
+import com.chillplus.app.update.WhatsNew
 import com.chillplus.app.ble.BlePermissions
 import com.chillplus.app.ble.FoundDevice
 import com.chillplus.app.ble.FridgePrefs
@@ -21,6 +22,7 @@ import com.chillplus.app.link.FakeFridge
 import com.chillplus.app.link.FakeFridgeLink
 import com.chillplus.app.link.FridgeLink
 import com.chillplus.app.link.FridgeSession
+import com.chillplus.app.link.LinkState
 import com.chillplus.app.protocol.BatteryProtection
 import com.chillplus.app.protocol.FrameText
 import com.chillplus.app.protocol.FridgeCommand
@@ -86,7 +88,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
         repo = BuildConfig.UPDATE_REPO,
         userAgent = "ChillPlus/$currentVersion",
         includePrerelease = BuildConfig.UPDATE_INCLUDE_PRERELEASE,
+        cacheDir = java.io.File(app.cacheDir, "update-check"),
     )
+
+    private val _whatsNew = MutableStateFlow(initialWhatsNew())
+    /** Notes to show once after an update; null when there's nothing to show. */
+    val whatsNew: StateFlow<WhatsNewUi?> = _whatsNew.asStateFlow()
+
+    private fun initialWhatsNew(): WhatsNewUi? {
+        val wasUpdated = runCatching {
+            val ctx = getApplication<Application>()
+            val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            info.firstInstallTime != info.lastUpdateTime
+        }.getOrDefault(false)
+        val show = WhatsNew.shouldShow(currentVersion, prefs.lastSeenVersion, wasUpdated)
+        if (prefs.lastSeenVersion != currentVersion) prefs.lastSeenVersion = currentVersion
+        return if (show) WhatsNew.forVersion(currentVersion)?.let { WhatsNewUi(currentVersion, it) } else null
+    }
+
+    fun dismissWhatsNew() {
+        _whatsNew.value = null
+    }
 
     private val _update = MutableStateFlow<UpdateUi>(UpdateUi.Idle)
     val update: StateFlow<UpdateUi> = _update.asStateFlow()
@@ -136,7 +158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
                 prefs.lastUpdateCheckMillis = System.currentTimeMillis()
                 if (release != null && Versions.isNewer(release.version, currentVersion)) {
                     newestRelease = release
-                    _update.value = UpdateUi.Available(release.version, release.apkSize)
+                    _update.value = UpdateUi.Available(release.version, release.apkSize, release.notes)
                 } else if (manual) {
                     _update.value = UpdateUi.UpToDate
                     showMessage("You're on the latest version ($currentVersion)")
@@ -300,6 +322,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
                 combine(s.log, s.framesReceived, s.droppedFrames, s.frameIntervalMillis, link.rssi ?: flowOf(null)) { log, frames, dropped, interval, rssi ->
                     Diagnostics(log, frames, dropped, interval, rssi)
                 }.collect { _diagnostics.value = it }
+            }
+            launch {
+                combine(s.restingVoltage, s.lastFrameMillis, link.rssi ?: flowOf(null)) { resting, last, rssi -> Triple(resting, last, rssi) }
+                    .collect { (resting, last, rssi) ->
+                        _ui.update { it.copy(restingVoltage = resting, lastFrameMillis = last, rssi = rssi) }
+                    }
+            }
+            // Flag the readings as stale if a connected fridge goes quiet (it normally reports every 1–2.5 s).
+            launch {
+                while (true) {
+                    delay(1_000)
+                    val u = _ui.value
+                    val last = u.lastFrameMillis
+                    val stale = u.link == LinkState.CONNECTED && last != null &&
+                        System.currentTimeMillis() - last > STALE_AFTER_MILLIS
+                    if (stale != u.stale) _ui.update { it.copy(stale = stale) }
+                }
             }
             launch { s.events.collect { _messages.emit(it) } }
             s.connect()
@@ -516,6 +555,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
         const val SCAN_MILLIS = 15_000L
         const val BACKGROUND_GRACE_MILLIS = 120_000L
         const val AUTO_CHECK_EVERY_MILLIS = 20L * 60 * 60 * 1000
+        const val STALE_AFTER_MILLIS = 8_000L
         const val DEMO_PIN = 1234
     }
 }

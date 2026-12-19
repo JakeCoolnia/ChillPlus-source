@@ -43,6 +43,11 @@ class FridgePrefs(context: Context) {
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(value) = prefs.edit { putLong(KEY_LAST_UPDATE_CHECK, value) }
 
+    /** The app version whose "What's new" was last shown (or skipped on a fresh install). */
+    var lastSeenVersion: String?
+        get() = prefs.getString(KEY_LAST_SEEN_VERSION, null)
+        set(value) = prefs.edit { putString(KEY_LAST_SEEN_VERSION, value) }
+
     private fun pinKey(address: String) = "pin_$address"
     private fun allowKey(address: String) = "allow_changes_$address"
 
@@ -51,5 +56,6 @@ class FridgePrefs(context: Context) {
         const val KEY_NAME = "fridge_name"
         const val KEY_AUTO_UPDATE = "auto_update_check"
         const val KEY_LAST_UPDATE_CHECK = "last_update_check"
+        const val KEY_LAST_SEEN_VERSION = "last_seen_version"
     }
 }

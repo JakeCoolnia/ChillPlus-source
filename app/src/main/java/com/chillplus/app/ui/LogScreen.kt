@@ -1,5 +1,9 @@
 package com.chillplus.app.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -102,7 +106,7 @@ private fun arrow(kind: LogEntry.Kind) = when (kind) {
 private fun TestingCard(state: UiState, diag: Diagnostics, onAllowChanges: (Boolean) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Connection", style = MaterialTheme.typography.titleMedium)
+            Text("Connection", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text("${state.deviceName} · ${state.address ?: "?"}", style = MaterialTheme.typography.bodySmall)
             val interval = diag.frameIntervalMillis?.let { String.format(Locale.US, "every %.1f s", it / 1000.0) } ?: "timing not known yet"
             Text(
@@ -117,7 +121,13 @@ private fun TestingCard(state: UiState, diag: Diagnostics, onAllowChanges: (Bool
                 }
                 Text("Signal: $r dBm ($quality)", style = MaterialTheme.typography.bodyMedium)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .toggleable(value = state.allowChanges, role = Role.Switch, onValueChange = onAllowChanges),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text("Allow changes", style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -125,7 +135,7 @@ private fun TestingCard(state: UiState, diag: Diagnostics, onAllowChanges: (Bool
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = state.allowChanges, onCheckedChange = onAllowChanges)
+                Switch(checked = state.allowChanges, onCheckedChange = null)
             }
         }
     }
@@ -135,7 +145,7 @@ private fun TestingCard(state: UiState, diag: Diagnostics, onAllowChanges: (Bool
 private fun DemoCard(d: DemoState, demo: DemoActions) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp)) {
-            Text("Demo controls", style = MaterialTheme.typography.titleMedium)
+            Text("Demo controls", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(
                 "These change the simulated fridge, not the app.",
                 style = MaterialTheme.typography.bodySmall,
@@ -162,9 +172,12 @@ private fun DemoCard(d: DemoState, demo: DemoActions) {
 
 @Composable
 private fun KnobRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -172,7 +185,7 @@ private fun KnobRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit
 private fun StatusCard(s: FridgeStatus?, frames: Int) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Last status ($frames frames received)", style = MaterialTheme.typography.titleMedium)
+            Text("Last status ($frames frames received)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             if (s == null) {
                 Text("Nothing received yet.", style = MaterialTheme.typography.bodyMedium)
                 return@Column

@@ -4,6 +4,7 @@ import com.chillplus.app.ble.FoundDevice
 import com.chillplus.app.ble.SavedFridge
 import com.chillplus.app.link.LinkState
 import com.chillplus.app.link.LogEntry
+import com.chillplus.app.link.RestingVoltage
 import com.chillplus.app.protocol.BatteryProtection
 import com.chillplus.app.protocol.FridgeCommand
 import com.chillplus.app.protocol.FridgeStatus
@@ -65,7 +66,30 @@ data class UiState(
     /** Real fridges start read-only until the user has checked the readings. */
     val allowChanges: Boolean = false,
     val demo: DemoState? = null,
+    /** Battery voltage with the compressor off (the real level), if measured yet. */
+    val restingVoltage: RestingVoltage? = null,
+    /** When the last status arrived; drives "updated 3 s ago". */
+    val lastFrameMillis: Long? = null,
+    /** Connected, but the fridge hasn't sent anything for a while: readings may be old. */
+    val stale: Boolean = false,
+    /** Signal strength in dBm while connected to a real fridge. */
+    val rssi: Int? = null,
 ) {
+    /** 0–4 bars, or null when unknown. */
+    val signalBars: Int?
+        get() = rssi?.let {
+            when {
+                it >= -65 -> 4
+                it >= -75 -> 3
+                it >= -85 -> 2
+                it >= -92 -> 1
+                else -> 0
+            }
+        }
+
+    /** Weak enough that the link tends to drop (seen around −85 to −92 dBm on a real fridge). */
+    val weakSignal: Boolean get() = link == LinkState.CONNECTED && (rssi ?: 0) < WEAK_SIGNAL_DBM
+
     /** Reported status with unconfirmed changes applied, so controls respond instantly. */
     val shown: FridgeStatus? get() = status?.let { s -> pending.fold(s) { acc, c -> c.preview(acc) } }
 
@@ -98,12 +122,15 @@ sealed interface UpdateUi {
     data object Idle : UpdateUi
     data object Checking : UpdateUi
     data object UpToDate : UpdateUi
-    data class Available(val version: String, val sizeBytes: Long) : UpdateUi
+    data class Available(val version: String, val sizeBytes: Long, val notes: List<String> = emptyList()) : UpdateUi
     data class Downloading(val version: String, val progress: Float) : UpdateUi
     /** Handed to Android; waiting for the user to confirm in Android's prompt. */
     data class Installing(val version: String) : UpdateUi
     data class Failed(val message: String) : UpdateUi
 }
+
+/** Shown once after the app has been updated to [version]. */
+data class WhatsNewUi(val version: String, val notes: List<String>)
 
 data class UpdateSettings(
     /** False for debug builds ("Chill+ dev"), which can't be updated from releases. */
@@ -111,6 +138,8 @@ data class UpdateSettings(
     val currentVersion: String = "",
     val autoCheck: Boolean = true,
 )
+
+const val WEAK_SIGNAL_DBM = -85
 
 /** Everything the dashboard can ask for. Defaults do nothing (handy for previews/tests). */
 interface DashboardActions {

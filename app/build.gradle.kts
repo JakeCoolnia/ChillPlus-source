@@ -17,8 +17,8 @@ val keystoreProps = File(System.getProperty("user.home"), ".chillplus/keystore.p
 // that also looks at GitHub pre-releases, to test the in-app updater end to end before
 // a release is made public. Never published.
 val updaterTest = providers.gradleProperty("updaterTest").isPresent
-val releaseVersionCode = 6
-val releaseVersionName = "0.3.2"
+val releaseVersionCode = 7
+val releaseVersionName = "0.3.3"
 
 android {
     namespace = "com.chillplus.app"
@@ -30,7 +30,7 @@ android {
     defaultConfig {
         applicationId = "com.chillplus.app"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = if (updaterTest) releaseVersionCode - 1 else releaseVersionCode
         versionName = if (updaterTest) "0.0.1-test" else releaseVersionName
 

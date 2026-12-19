@@ -97,7 +97,13 @@ class FridgeScanner(context: Context) {
         }
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(null, settings, callback)
-        awaitClose { runCatching { scanner.stopScan(callback) } }
+        awaitClose {
+            try {
+                scanner.stopScan(callback)
+            } catch (_: Exception) {
+                // Bluetooth was switched off mid-scan; nothing to stop.
+            }
+        }
     }
 
     private fun ScanResult.toFound() = FoundDevice(

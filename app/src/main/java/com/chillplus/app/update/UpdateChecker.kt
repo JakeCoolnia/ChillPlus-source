@@ -21,6 +21,8 @@ data class AppRelease(
     val sha256: String?,
     val pageUrl: String,
     val prerelease: Boolean,
+    /** Bullet points from the release notes' "What's new" section. */
+    val notes: List<String> = emptyList(),
 )
 
 object Versions {
@@ -49,12 +51,55 @@ class UpdateChecker(
     private val repo: String,
     private val userAgent: String,
     private val includePrerelease: Boolean,
+    /** Where the last answer and its ETag are kept for conditional requests (null = no cache). */
+    private val cacheDir: File? = null,
+    private val apiBase: String = "https://api.github.com",
 ) {
+    /** Requests made / answered "not modified" from the cache, for tests and the log. */
+    var requests = 0
+        private set
+    var notModified = 0
+        private set
+
     suspend fun fetchNewest(): AppRelease? = withContext(Dispatchers.IO) {
         if (includePrerelease) {
-            parseList(httpGet("https://api.github.com/repos/$repo/releases?per_page=10"))
+            parseList(cachedGet("$apiBase/repos/$repo/releases?per_page=10", "releases-list"))
         } else {
-            parseRelease(JSONObject(httpGet("https://api.github.com/repos/$repo/releases/latest")))
+            parseRelease(JSONObject(cachedGet("$apiBase/repos/$repo/releases/latest", "release-latest")))
+        }
+    }
+
+    /**
+     * GET with If-None-Match: when nothing changed, GitHub answers 304 with no body (and it
+     * doesn't count against the hourly limit), so the saved copy is used.
+     */
+    private fun cachedGet(url: String, key: String): String {
+        val bodyFile = cacheDir?.let { File(it, "$key.json") }
+        val etagFile = cacheDir?.let { File(it, "$key.etag") }
+        val etag = etagFile?.takeIf { it.isFile && bodyFile!!.isFile }?.readText()?.trim()?.ifEmpty { null }
+        val conn = open(url, accept = "application/vnd.github+json")
+        if (etag != null) conn.setRequestProperty("If-None-Match", etag)
+        try {
+            requests++
+            when (conn.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                    notModified++
+                    return bodyFile!!.readText()
+                }
+                200 -> {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    if (cacheDir != null) {
+                        cacheDir.mkdirs()
+                        bodyFile!!.writeText(body)
+                        val newTag = conn.getHeaderField("ETag")
+                        if (newTag != null) etagFile!!.writeText(newTag) else etagFile!!.delete()
+                    }
+                    return body
+                }
+                else -> throw IOException("GitHub answered HTTP ${conn.responseCode}")
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -99,16 +144,6 @@ class UpdateChecker(
         }
     }
 
-    private fun httpGet(url: String): String {
-        val conn = open(url, accept = "application/vnd.github+json")
-        try {
-            if (conn.responseCode != 200) throw IOException("GitHub answered HTTP ${conn.responseCode}")
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
     private fun open(url: String, accept: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
@@ -141,6 +176,7 @@ class UpdateChecker(
                     sha256 = a.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
                     pageUrl = o.optString("html_url"),
                     prerelease = o.optBoolean("prerelease"),
+                    notes = WhatsNew.fromReleaseNotes(o.optString("body")),
                 )
             }
             return null

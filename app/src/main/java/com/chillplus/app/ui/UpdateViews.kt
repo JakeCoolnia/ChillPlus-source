@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -16,6 +20,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
@@ -31,11 +39,17 @@ fun UpdateDialog(update: UpdateUi, visible: Boolean, onUpdate: () -> Unit, onLat
             onDismissRequest = onLater,
             title = { Text("Update available") },
             text = {
-                Text(
-                    "Chill+ ${update.version} is ready" +
-                        (if (update.sizeBytes > 0) " (${sizeText(update.sizeBytes)})" else "") +
-                        ". Your fridge and settings are kept. Android will ask you to confirm the update.",
-                )
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Chill+ ${update.version} is ready" +
+                            (if (update.sizeBytes > 0) " (${sizeText(update.sizeBytes)})" else "") +
+                            ". Your fridge and settings are kept. Android will ask you to confirm the update.",
+                    )
+                    if (update.notes.isNotEmpty()) {
+                        Text("What's new", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                        NoteList(update.notes)
+                    }
+                }
             },
             confirmButton = { TextButton(onClick = onUpdate) { Text("Update") } },
             dismissButton = { TextButton(onClick = onLater) { Text("Later") } },
@@ -67,12 +81,38 @@ fun UpdateDialog(update: UpdateUi, visible: Boolean, onUpdate: () -> Unit, onLat
     }
 }
 
+/** Shown once after Chill+ has been updated. */
+@Composable
+fun WhatsNewDialog(whatsNew: WhatsNewUi?, onDismiss: () -> Unit) {
+    if (whatsNew == null) return
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("What's new in ${whatsNew.version}") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) { NoteList(whatsNew.notes) }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+    )
+}
+
+@Composable
+private fun NoteList(notes: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        notes.forEach { note ->
+            Row {
+                Text("•", modifier = Modifier.width(16.dp).clearAndSetSemantics {})
+                Text(note, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
 /** "Updates" card for the Log screen: version, manual check, auto-check switch. */
 @Composable
 fun UpdatesCard(update: UpdateUi, settings: UpdateSettings, onCheck: () -> Unit, onAutoCheck: (Boolean) -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Updates", style = MaterialTheme.typography.titleMedium)
+            Text("Updates", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text("Chill+ ${settings.currentVersion}", style = MaterialTheme.typography.bodyMedium)
             if (!settings.supported) {
                 Text(
@@ -95,7 +135,13 @@ fun UpdatesCard(update: UpdateUi, settings: UpdateSettings, onCheck: () -> Unit,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+                    .toggleable(value = settings.autoCheck, role = Role.Switch, onValueChange = onAutoCheck),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text("Check automatically", style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -103,7 +149,7 @@ fun UpdatesCard(update: UpdateUi, settings: UpdateSettings, onCheck: () -> Unit,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                Switch(checked = settings.autoCheck, onCheckedChange = onAutoCheck)
+                Switch(checked = settings.autoCheck, onCheckedChange = null)
             }
             TextButton(onClick = onCheck, enabled = update !is UpdateUi.Checking && update !is UpdateUi.Downloading) {
                 Text("Check now")

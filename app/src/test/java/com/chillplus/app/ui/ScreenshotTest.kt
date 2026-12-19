@@ -1,6 +1,9 @@
 package com.chillplus.app.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -8,6 +11,7 @@ import com.chillplus.app.ble.FoundDevice
 import com.chillplus.app.ble.SavedFridge
 import com.chillplus.app.link.LinkState
 import com.chillplus.app.link.LogEntry
+import com.chillplus.app.link.RestingVoltage
 import com.chillplus.app.protocol.FrameCodec
 import com.chillplus.app.protocol.FrameText
 import com.chillplus.app.protocol.FridgeCommand
@@ -49,7 +53,12 @@ class ScreenshotTest {
         link = LinkState.CONNECTED,
         status = status,
         demo = DemoState(),
+        restingVoltage = RestingVoltage(127, 0),
+        lastFrameMillis = System.currentTimeMillis(),
     )
+
+    /** A real fridge (not the demo) with a good signal. */
+    private val real = dashboard.copy(demo = null, deviceName = "MT45F-G4", address = "C8:FD:19:00:12:34", allowChanges = true, unlocked = true, rssi = -62)
 
     private fun shot(name: String, content: @Composable () -> Unit) {
         compose.setContent { ChillTheme { content() } }
@@ -83,7 +92,7 @@ class ScreenshotTest {
 
     @Test
     fun dashboardReadOnly() = shot("11-dashboard-real-read-only") {
-        DashboardScreen(dashboard.copy(demo = null, deviceName = "MT45F-G4", address = "C8:FD:19:00:12:34"), NoActions)
+        DashboardScreen(real.copy(allowChanges = false), NoActions)
     }
 
     @Test
@@ -152,5 +161,49 @@ class ScreenshotTest {
         }
         compose.mainClock.advanceTimeBy(500)
         captureScreenRoboImage("screenshots/08-pin.png")
+    }
+
+    @Test
+    fun stale() = shot("14-dashboard-stale") {
+        DashboardScreen(real.copy(stale = true, lastFrameMillis = System.currentTimeMillis() - 25_000), NoActions)
+    }
+
+    @Test
+    fun weakSignal() = shot("15-dashboard-weak-signal") {
+        DashboardScreen(real.copy(rssi = -90), NoActions)
+    }
+
+    @Test
+    fun largeText() = shot("18-dashboard-large-text") {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 2f)) {
+            DashboardScreen(real, NoActions)
+        }
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun dialogShot(name: String, dialog: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ChillTheme {
+                DashboardScreen(real, NoActions)
+                dialog()
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        captureScreenRoboImage("screenshots/$name.png")
+    }
+
+    @Test
+    fun whatsNew() = dialogShot("16-whats-new") {
+        WhatsNewDialog(WhatsNewUi("0.3.3", com.chillplus.app.update.WhatsNew.forVersion("0.3.3")!!), onDismiss = {})
+    }
+
+    @Test
+    fun updateWithNotes() = dialogShot("17-update-available") {
+        UpdateDialog(
+            UpdateUi.Available("0.3.4", 9_400_000, listOf("Example: a new feature", "Example: a fix")),
+            visible = true, onUpdate = {}, onLater = {},
+        )
     }
 }

@@ -80,6 +80,15 @@ class FridgeSession(
     /** The last valid frame exactly as received, for bug reports. */
     val lastFrameBytes: ByteArray? get() = lastFrame?.toByteArray()
 
+    private val _lastFrameMillis = MutableStateFlow<Long?>(null)
+    /** When the last valid status frame arrived (clock time), to spot a fridge that went quiet. */
+    val lastFrameMillis: StateFlow<Long?> = _lastFrameMillis.asStateFlow()
+
+    private val restingTracker = RestingVoltageTracker()
+    private val _restingVoltage = MutableStateFlow<RestingVoltage?>(null)
+    /** Battery voltage measured with the compressor off (see [RestingVoltageTracker]). */
+    val restingVoltage: StateFlow<RestingVoltage?> = _restingVoltage.asStateFlow()
+
     private val timeouts = mutableMapOf<FridgeCommand, Job>()
 
     private val collectors: List<Job> = listOf(
@@ -207,7 +216,10 @@ class FridgeSession(
     private fun onFrame(frame: StatusFrame) {
         lastFrame = frame
         _framesReceived.update { it + 1 }
-        frameTimes.addLast(clock())
+        val now = clock()
+        _lastFrameMillis.value = now
+        _restingVoltage.value = restingTracker.update(frame.status, now)
+        frameTimes.addLast(now)
         if (frameTimes.size > 11) frameTimes.removeFirst()
         if (frameTimes.size >= 2) {
             _frameIntervalMillis.value = (frameTimes.last() - frameTimes.first()) / (frameTimes.size - 1)

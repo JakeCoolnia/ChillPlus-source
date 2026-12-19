@@ -137,6 +137,23 @@ class FridgeSessionTest {
     }
 
     @Test
+    fun `session reports resting voltage and when the last frame came`() = runTest {
+        var now = 0L
+        // At temperature with no heat leaking in, so the compressor stays off the whole time.
+        val fridge = FakeFridge(Random(1)).apply { cabinetC = -18.5; setC = -18; ambientC = -18.5 }
+        val link = FakeFridgeLink(backgroundScope, fridge)
+        val session = FridgeSession(link, backgroundScope, clock = { now })
+        backgroundScope.launch { session.connect() }
+        repeat(15) { advanceTimeBy(1_000); now += 1_000; runCurrent() }
+        val last = session.lastFrameMillis.value
+        assertNotNull(last)
+        assertTrue("last frame should be recent", now - last!! in 0..3_000) // the fake reports every 1–2.5 s
+        val resting = session.restingVoltage.value
+        assertNotNull(resting)
+        assertEquals(12.8, resting!!.volts, 0.11) // the fake battery's resting level, ± noise
+    }
+
+    @Test
     fun `battery protection reaches the fridge`() = runTest {
         val rig = connected()
         backgroundScope.launch { rig.session.send(SetBatteryProtection(BatteryProtection.HIGH)) }

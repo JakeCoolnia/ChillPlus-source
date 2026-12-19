@@ -30,7 +30,7 @@ app/src/test/  protocol, session and UI-logic tests, screenshot tests (images in
 Needs JDK 21 and the Android SDK (platform 37.2).
 
 ```powershell
-$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.12"   # or any JDK 21
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.13.1" # or any JDK 21
 .\gradlew.bat testDebugUnitTest          # all unit tests
 .\gradlew.bat recordRoborazziDebug       # re-record screenshots into app/screenshots
 .\gradlew.bat assembleDebug              # "Chill+ dev" (com.chillplus.app.debug), installs next to the release

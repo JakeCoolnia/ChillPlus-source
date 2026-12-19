@@ -1,5 +1,9 @@
 package com.chillplus.app.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -92,7 +96,13 @@ fun ScanScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .toggleable(value = scan.showAll, role = Role.Switch, onValueChange = onShowAll),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text("Show all Bluetooth devices", style = MaterialTheme.typography.titleSmall)
                         Text(
@@ -101,7 +111,7 @@ fun ScanScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = scan.showAll, onCheckedChange = onShowAll)
+                    Switch(checked = scan.showAll, onCheckedChange = null)
                 }
             }
         }
@@ -150,7 +160,7 @@ private fun Hint(title: String, body: String, alert: Boolean = false) {
         ),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(body, style = MaterialTheme.typography.bodyMedium)
         }
     }

@@ -32,6 +32,8 @@ import com.chillplus.app.ui.PinDialog
 import com.chillplus.app.ui.ScanScreen
 import com.chillplus.app.ui.Screen
 import com.chillplus.app.ui.UpdateDialog
+import com.chillplus.app.ui.UpdateUi
+import com.chillplus.app.ui.WhatsNewDialog
 import com.chillplus.app.ui.UpdatesCard
 import com.chillplus.app.ui.theme.ChillTheme
 import com.chillplus.app.update.UpdateInstaller
@@ -86,6 +88,9 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
         }
     }
     UpdateDialog(update, visible = !updateDismissed, onUpdate = beginUpdate, onLater = vm::dismissUpdate)
+    val whatsNew by vm.whatsNew.collectAsStateWithLifecycle()
+    // An update prompt takes priority; the notes wait until it's gone.
+    if (update !is UpdateUi.Available || updateDismissed) WhatsNewDialog(whatsNew, onDismiss = vm::dismissWhatsNew)
     val checkNow = { vm.checkForUpdates(manual = true) }
 
     // Runs an action once Bluetooth permission is granted and Bluetooth is on,
