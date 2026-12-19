@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.chillplus.app.ble.BluetoothGate
 import com.chillplus.app.ble.BlePermissions
 import com.chillplus.app.ui.ConnectScreen
 import com.chillplus.app.ui.DashboardScreen
@@ -97,7 +98,7 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
     // asking for whichever is missing first.
     val gate = remember { BluetoothGate() }
     val askPermissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it }) gate.next() else gate.fail { vm.showMessage("Chill+ needs Bluetooth permission to find your fridge") }
+        gate.onPermissionResult(result) { vm.showMessage("Chill+ needs Bluetooth permission to find your fridge") }
     }
     val askEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (vm.bluetoothEnabled()) gate.next() else gate.fail { vm.showMessage("Bluetooth is off") }
@@ -157,29 +158,5 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
                 updates = { UpdatesCard(update, updateSettings, onCheck = checkNow, onAutoCheck = vm::setAutoUpdateCheck) },
             )
         }
-    }
-}
-
-/** Tiny state machine for "permission → Bluetooth on → action". */
-private class BluetoothGate {
-    private var pending: (() -> Unit)? = null
-    var step: () -> Unit = {}
-
-    fun whenReady(action: () -> Unit) {
-        pending = action
-        step()
-    }
-
-    fun next() = step()
-
-    fun finish() {
-        val action = pending
-        pending = null
-        action?.invoke()
-    }
-
-    fun fail(report: () -> Unit) {
-        pending = null
-        report()
     }
 }
