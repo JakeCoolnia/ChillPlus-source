@@ -198,6 +198,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app), DashboardActions,
         }
     }
 
+    /** Back from Android's "Install apps" page, still not allowed: explain in the update prompt. */
+    fun installPermissionMissing() {
+        _updateDismissed.value = false
+        _update.update { if (it is UpdateUi.Available) it.copy(installBlocked = true) else it }
+    }
+
     fun dismissUpdate() {
         _updateDismissed.value = true
         if (_update.value !is UpdateUi.Available) _update.value = UpdateUi.Idle

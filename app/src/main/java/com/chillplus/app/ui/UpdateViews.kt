@@ -1,5 +1,6 @@
 package com.chillplus.app.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +21,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +48,7 @@ fun UpdateDialog(update: UpdateUi, visible: Boolean, onUpdate: () -> Unit, onLat
                             (if (update.sizeBytes > 0) " (${sizeText(update.sizeBytes)})" else "") +
                             ". Your fridge and settings are kept. Android will ask you to confirm the update.",
                     )
+                    if (update.installBlocked) InstallBlockedHint()
                     if (update.notes.isNotEmpty()) {
                         Text("What's new", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                         NoteList(update.notes)
@@ -79,6 +83,30 @@ fun UpdateDialog(update: UpdateUi, visible: Boolean, onUpdate: () -> Unit, onLat
         )
         UpdateUi.Idle, UpdateUi.Checking, UpdateUi.UpToDate -> Unit
     }
+}
+
+/**
+ * Android's "Install apps" page changed in Android 17: the choice is now "Always allow" or
+ * "Ask every time", and only "Always allow" lets Chill+ install its update.
+ */
+fun installPermissionHint(sdkInt: Int = Build.VERSION.SDK_INT): String =
+    if (sdkInt >= ANDROID_17) {
+        "Chill+ isn't allowed to install updates yet. Tap Update, choose Always allow on the Install apps page, " +
+            "then come back. (Ask every time doesn't let the update through.)"
+    } else {
+        "Chill+ isn't allowed to install updates yet. Tap Update, turn on Allow from this source, then come back."
+    }
+
+private const val ANDROID_17 = 37
+
+@Composable
+private fun InstallBlockedHint() {
+    Text(
+        installPermissionHint(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** Shown once after Chill+ has been updated. */

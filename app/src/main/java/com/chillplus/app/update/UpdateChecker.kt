@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -62,10 +63,16 @@ class UpdateChecker(
         private set
 
     suspend fun fetchNewest(): AppRelease? = withContext(Dispatchers.IO) {
-        if (includePrerelease) {
-            parseList(cachedGet("$apiBase/repos/$repo/releases?per_page=10", "releases-list"))
-        } else {
-            parseRelease(JSONObject(cachedGet("$apiBase/repos/$repo/releases/latest", "release-latest")))
+        try {
+            if (includePrerelease) {
+                parseList(cachedGet("$apiBase/repos/$repo/releases?per_page=10", "releases-list"))
+            } else {
+                parseRelease(JSONObject(cachedGet("$apiBase/repos/$repo/releases/latest", "release-latest")))
+            }
+        } catch (e: JSONException) {
+            // Don't keep a bad answer around for the next 304.
+            cacheDir?.listFiles()?.forEach { it.delete() }
+            throw IOException("GitHub sent a reply Chill+ couldn't read")
         }
     }
 
@@ -124,6 +131,9 @@ class UpdateChecker(
                         out.write(buf, 0, n)
                         digest.update(buf, 0, n)
                         done += n
+                        if (release.apkSize > 0 && done > release.apkSize) {
+                            throw IOException("Download is bigger than GitHub said (${release.apkSize} bytes)")
+                        }
                         if (total > 0) onProgress((done.toFloat() / total).coerceIn(0f, 1f))
                     }
                 }

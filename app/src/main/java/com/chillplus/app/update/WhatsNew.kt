@@ -7,6 +7,9 @@ package com.chillplus.app.update
  */
 object WhatsNew {
     private val notes: Map<String, List<String>> = mapOf(
+        "0.3.4" to listOf(
+            "Clearer help when Android blocks an update: the update prompt now says what to choose (on Android 17, Always allow).",
+        ),
         "0.3.3" to listOf(
             "Battery at rest: see your battery's real level, even while the compressor runs.",
             "Readings dim and a note appears if the fridge stops sending updates.",

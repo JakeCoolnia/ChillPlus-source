@@ -1,0 +1,56 @@
+# GitHub's CodeQL security scan of Chill+'s Kotlin code and of these workflow files.
+# Runs on every push and pull request, and weekly. Findings appear under the Security tab.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - if: matrix.build-mode == 'manual'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - if: matrix.build-mode == 'manual'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-37.2 build-tools;37.0.0"
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+
+      # Kotlin is scanned while it compiles, so the build must not come from a cache.
+      - if: matrix.build-mode == 'manual'
+        name: Build
+        run: ./gradlew --no-daemon --no-build-cache --rerun-tasks assembleDebug
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

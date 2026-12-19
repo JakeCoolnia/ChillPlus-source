@@ -76,7 +76,8 @@ import java.util.Locale
 
 private val Green = Color(0xFF2E9D57)
 private val Amber = Color(0xFFE0A100)
-private const val DIM_ALPHA = 0.55f
+// Faded enough to read as "not current", still 4.5:1 contrast for every tile text (checked by AccessibilityTest).
+private const val DIM_ALPHA = 0.75f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

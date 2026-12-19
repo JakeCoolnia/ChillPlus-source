@@ -75,8 +75,8 @@ fun ChillApp(vm: MainViewModel = viewModel()) {
     LaunchedEffect(Unit) { vm.checkForUpdates(manual = false) }
     // Android needs a one-time "install unknown apps" permission for Chill+ before it can update itself.
     val allowInstalls = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (UpdateInstaller.canInstall(context)) vm.startUpdate()
-        else vm.showMessage("Allow Chill+ to install apps to update it, or download the update from the website")
+        // The hint goes in the update prompt itself: a snackbar would sit behind the dialog.
+        if (UpdateInstaller.canInstall(context)) vm.startUpdate() else vm.installPermissionMissing()
     }
     val beginUpdate = {
         if (UpdateInstaller.canInstall(context)) {

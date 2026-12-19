@@ -122,7 +122,13 @@ sealed interface UpdateUi {
     data object Idle : UpdateUi
     data object Checking : UpdateUi
     data object UpToDate : UpdateUi
-    data class Available(val version: String, val sizeBytes: Long, val notes: List<String> = emptyList()) : UpdateUi
+    data class Available(
+        val version: String,
+        val sizeBytes: Long,
+        val notes: List<String> = emptyList(),
+        /** The user came back from Android's "Install apps" page without allowing Chill+. */
+        val installBlocked: Boolean = false,
+    ) : UpdateUi
     data class Downloading(val version: String, val progress: Float) : UpdateUi
     /** Handed to Android; waiting for the user to confirm in Android's prompt. */
     data class Installing(val version: String) : UpdateUi

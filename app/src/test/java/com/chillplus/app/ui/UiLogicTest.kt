@@ -48,4 +48,12 @@ class UiLogicTest {
         // chunks without a frame start are left alone
         assertEquals("00EEFF000003002A0071", MainViewModel.maskPin("00EEFF000003002A0071"))
     }
+
+    @Test
+    fun `install permission hint matches the Android version`() {
+        org.junit.Assert.assertTrue(installPermissionHint(37).contains("Always allow"))
+        org.junit.Assert.assertTrue(installPermissionHint(37).contains("Ask every time"))
+        org.junit.Assert.assertTrue(installPermissionHint(36).contains("Allow from this source"))
+        org.junit.Assert.assertFalse(installPermissionHint(36).contains("Always allow"))
+    }
 }

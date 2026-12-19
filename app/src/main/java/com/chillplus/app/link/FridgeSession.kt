@@ -49,6 +49,10 @@ class FridgeSession(
     private var lastFrame: StatusFrame? = null
     private val sendLock = Mutex()
 
+    /** Newest request per kind of setting, so a change still waiting its turn can be skipped. */
+    private val newestRequest = java.util.concurrent.ConcurrentHashMap<kotlin.reflect.KClass<*>, Long>()
+    private val requestCounter = java.util.concurrent.atomic.AtomicLong()
+
     private val _status = MutableStateFlow<FridgeStatus?>(null)
     val status: StateFlow<FridgeStatus?> = _status.asStateFlow()
 
@@ -120,8 +124,19 @@ class FridgeSession(
         }
     }
 
-    /** Sends [command]. Returns false (and posts an event) if it couldn't be sent. */
-    suspend fun send(command: FridgeCommand): Boolean = sendLock.withLock {
+    /**
+     * Sends [command]. Returns false (and posts an event) if it couldn't be sent.
+     * Writes take turns; if a newer change to the same setting arrives while this one is
+     * waiting, this one is skipped (returns true): only the latest value is worth sending.
+     */
+    suspend fun send(command: FridgeCommand): Boolean {
+        val ticket = requestCounter.incrementAndGet()
+        newestRequest[command::class] = ticket
+        return sendLock.withLock { sendNow(command, ticket) }
+    }
+
+    private suspend fun sendNow(command: FridgeCommand, ticket: Long): Boolean {
+        if (newestRequest[command::class] != ticket) return true // superseded while waiting
         if (link.state.value != LinkState.CONNECTED) {
             _events.tryEmit("Not connected to the fridge")
             return false
@@ -150,7 +165,7 @@ class FridgeSession(
             return false
         }
         armTimeout(command)
-        true
+        return true
     }
 
     /** Writes a frame as 20-byte chunks, avoiding the moment a status frame is arriving. */

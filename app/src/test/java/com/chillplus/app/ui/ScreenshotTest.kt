@@ -47,7 +47,8 @@ class ScreenshotTest {
         serialNumber = 42, pcbTemp = 30, subTempC = 4, subTempF = 39,
     )
 
-    private val dashboard = UiState(
+    // Getters, so "last update" is stamped when each shot is drawn: a slow first test then still shows "live".
+    private val dashboard get() = UiState(
         screen = Screen.DASHBOARD,
         deviceName = "Demo fridge",
         link = LinkState.CONNECTED,
@@ -58,7 +59,7 @@ class ScreenshotTest {
     )
 
     /** A real fridge (not the demo) with a good signal. */
-    private val real = dashboard.copy(demo = null, deviceName = "MT45F-G4", address = "C8:FD:19:00:12:34", allowChanges = true, unlocked = true, rssi = -62)
+    private val real get() = dashboard.copy(demo = null, deviceName = "MT45F-G4", address = "C8:FD:19:00:12:34", allowChanges = true, unlocked = true, rssi = -62)
 
     private fun shot(name: String, content: @Composable () -> Unit) {
         compose.setContent { ChillTheme { content() } }
@@ -197,6 +198,15 @@ class ScreenshotTest {
     @Test
     fun whatsNew() = dialogShot("16-whats-new") {
         WhatsNewDialog(WhatsNewUi("0.3.3", com.chillplus.app.update.WhatsNew.forVersion("0.3.3")!!), onDismiss = {})
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp-xxhdpi")
+    fun updateBlocked() = dialogShot("19-update-install-blocked") {
+        UpdateDialog(
+            UpdateUi.Available("0.3.4", 1_465_000, listOf("Example: a fix"), installBlocked = true),
+            visible = true, onUpdate = {}, onLater = {},
+        )
     }
 
     @Test

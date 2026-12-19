@@ -17,8 +17,8 @@ val keystoreProps = File(System.getProperty("user.home"), ".chillplus/keystore.p
 // that also looks at GitHub pre-releases, to test the in-app updater end to end before
 // a release is made public. Never published.
 val updaterTest = providers.gradleProperty("updaterTest").isPresent
-val releaseVersionCode = 7
-val releaseVersionName = "0.3.3"
+val releaseVersionCode = 8
+val releaseVersionName = "0.3.4"
 
 android {
     namespace = "com.chillplus.app"
@@ -108,5 +108,6 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.accessibility.check)
     testImplementation(libs.roborazzi.junit.rule)
 }
